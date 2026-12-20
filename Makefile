@@ -10,7 +10,7 @@ K8S_VERSION         := 1.37.0
 # Read from the Application, so the version is written in one place only.
 ARGOCD_VERSION      := $(shell awk '/chart: argo-cd/ {f=1} f && /targetRevision:/ {print $$2; exit}' argocd/apps/argocd.yaml)
 
-.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete argocd-install argocd-ui
+.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -40,10 +40,19 @@ cluster-start: ## Start a stopped cluster
 cluster-delete: ## Delete the cluster and everything in it
 	k3d cluster delete $(CLUSTER)
 
-argocd-install: ## First install of Argo CD; after that it manages itself
+vault-key: ## Create the key the vault unlocks itself with (once per cluster)
+	scripts/vault-key.sh
+
+# First install only. After that Argo CD manages itself.
+argocd-helm:
 	helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
 		--version $(ARGOCD_VERSION) --namespace argocd --create-namespace -f argocd/values.yaml --wait
+
+argocd-install: vault-key argocd-helm ## Set up a new cluster: Argo CD, then everything in Git
 	kubectl apply -f argocd/root.yaml
 
 argocd-ui: ## Open the Argo CD dashboard on http://localhost:8081
 	kubectl port-forward svc/argocd-server -n argocd 8081:80
+
+secret-set: ## Put the demo app's password in the vault (asks for it)
+	@scripts/secret-set.sh demo/app password

@@ -39,6 +39,12 @@ spec:
             httpGet:
               path: /healthz
               port: http
+          volumeMounts:
+            # A file, not an environment variable: a changed password reaches
+            # a running app, and podinfo shows its environment on a web page.
+            - name: password
+              mountPath: /var/run/secrets/demo
+              readOnly: true
           resources:
             requests:
               cpu: 10m
@@ -50,3 +56,8 @@ spec:
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
+      volumes:
+        - name: password
+          secret:
+            secretName: demo-app
+            optional: true # start even before the password is set

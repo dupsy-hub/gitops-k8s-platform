@@ -15,7 +15,7 @@ It runs on a laptop with k3d (k3s in Docker), so it costs nothing.
 - [x] Argo CD, deploying a demo app from Git
 - [x] Argo CD managing itself and every other app from Git
 - [x] HTTPS certificates with cert-manager
-- [ ] Secrets kept out of Git
+- [x] Secrets kept out of Git with OpenBao and External Secrets
 - [ ] Metrics and dashboards with Prometheus and Grafana
 - [ ] Gradual releases with automatic rollback (Argo Rollouts)
 
@@ -29,6 +29,7 @@ memory is recommended.
 ```bash
 make cluster-up       # create the cluster
 make argocd-install   # install Argo CD, which then deploys everything else
+make secret-set       # put the demo app's password in the vault
 make argocd-ui        # dashboard on http://localhost:8081
 make cluster-stop     # free the memory, keep everything
 make cluster-start    # carry on
@@ -47,6 +48,9 @@ argocd/root.yaml ──watches──► argocd/apps/
                                 ├─ argocd.yaml                 Argo CD itself
                                 ├─ cert-manager.yaml           HTTPS certificates
                                 ├─ cert-manager-issuers.yaml   the private CA
+                                ├─ openbao.yaml                the vault
+                                ├─ external-secrets.yaml       vault to Kubernetes
+                                ├─ secret-store.yaml           connects the two
                                 └─ demo.yaml                   the demo app
 ```
 
@@ -54,12 +58,41 @@ To add a tool, add a file to `argocd/apps/` and merge it. To upgrade Argo CD,
 change its version in `argocd/apps/argocd.yaml`. To roll back, revert the
 commit.
 
+## Secrets
+
+Git holds the name of each password, never its value:
+
+```text
+make secret-set ──writes──► OpenBao (vault)
+                                 ▲ reads, every minute
+apps/demo/external-secret.yaml ──► External Secrets ──► Kubernetes Secret ──► app
+```
+
+- Change a password with `make secret-set`. The running app gets the new
+  value within a few minutes.
+- External Secrets may only read, and only the demo app's path.
+  `make secret-set` may only write. Both log in with short-lived Kubernetes
+  tokens, and every access is logged.
+- The vault sets itself up on first start and unlocks itself after a restart.
+
+Known limits, acceptable on a laptop: the vault has one copy, uses plain HTTP
+inside the cluster, and its unlock key is a Kubernetes Secret. In production,
+use three copies, TLS, and a cloud key service such as AWS KMS.
+
+## Tests
+
+Every pull request that changes the platform builds all of it on a temporary
+cluster in GitHub Actions ([`e2e.yml`](.github/workflows/e2e.yml)). The test
+sets a password, restarts the vault, changes the password, and opens the demo
+app over HTTPS.
+
 ## Repository layout
 
 ```text
 cluster/             the local cluster (k3d)
 argocd/              Argo CD settings, and the list of apps it manages
 apps/                the Kubernetes files of each app
+scripts/             vault key, setting secrets, and the platform test
 .github/workflows/   checks run on every pull request
 ```
 

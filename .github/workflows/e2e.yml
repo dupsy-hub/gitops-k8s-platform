@@ -1,0 +1,45 @@
+name: e2e
+
+# Builds the whole platform on a temporary cluster inside the GitHub runner,
+# from the pull request's own commit, and checks that it works.
+on:
+  pull_request:
+    paths: [apps/**, argocd/**, cluster/**, scripts/**, Makefile, .github/workflows/e2e.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  K3D_VERSION: v5.9.0
+
+jobs:
+  platform:
+    name: platform
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # On a pull request, the branch's commit and not GitHub's merge commit.
+      REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.REVISION }}
+
+      - name: Install k3d
+        run: |
+          base="https://github.com/k3d-io/k3d/releases/download/${K3D_VERSION}"
+          curl -fsSLO "$base/k3d-linux-amd64"
+          curl -fsSL "$base/checksums.txt" | grep -E '[ /]k3d-linux-amd64$' | sed 's#_dist/##' | sha256sum --check
+          sudo install k3d-linux-amd64 /usr/local/bin/k3d
+          rm k3d-linux-amd64
+
+      - name: Create the cluster
+        run: make cluster-up
+
+      - name: Build and check the platform
+        run: scripts/e2e.sh "$REVISION"

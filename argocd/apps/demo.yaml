@@ -19,3 +19,11 @@ spec:
       selfHeal: true # changed by hand: change it back
     syncOptions:
       - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    # On a new cluster, keep trying until External Secrets is ready.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

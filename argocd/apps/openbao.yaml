@@ -1,0 +1,147 @@
+# OpenBao: the vault that holds the real passwords. Open-source fork of
+# HashiCorp Vault.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: openbao
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://openbao.github.io/openbao-helm
+    chart: openbao
+    targetRevision: 0.30.9
+    helm:
+      valuesObject:
+        injector:
+          enabled: false # External Secrets delivers the secrets instead
+        server:
+          updateStrategyType: RollingUpdate
+          configAnnotation: true # restart when the settings below change
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          dataStorage:
+            size: 1Gi
+          # The unseal key is made by "make vault-key" and is never in Git.
+          volumes:
+            - name: unseal
+              secret:
+                secretName: openbao-unseal
+          volumeMounts:
+            - name: unseal
+              mountPath: /openbao/unseal
+              readOnly: true
+          standalone:
+            enabled: true
+            config: |
+              ui = false
+
+              # Plain HTTP, reachable only from inside the cluster.
+              listener "tcp" {
+                tls_disable = 1
+                address = "[::]:8200"
+                cluster_address = "[::]:8201"
+              }
+
+              storage "pebbledb" {
+                path = "/openbao/data/pebbledb"
+              }
+
+              # Unlocks itself after a restart. In production this would be a
+              # cloud key service such as AWS KMS, not a key in the cluster.
+              seal "static" {
+                current_key_id = "key-1"
+                current_key = "file:///openbao/unseal/unseal.key"
+              }
+
+              # Log every access. Secret values are hashed in the log.
+              audit "file" "stdout" {
+                options = {
+                  file_path = "stdout"
+                }
+              }
+
+              # Runs once, the first time the vault starts. Later changes here
+              # have no effect on a vault that already exists.
+              initialize "setup" {
+                request "enable-kv" {
+                  operation = "update"
+                  path = "sys/mounts/secret"
+                  data = {
+                    type = "kv"
+                    options = { version = "2" }
+                  }
+                }
+
+                # Log in with Kubernetes service accounts, so there is no
+                # vault password to store.
+                request "enable-kubernetes-auth" {
+                  operation = "update"
+                  path = "sys/auth/kubernetes"
+                  data = { type = "kubernetes" }
+                }
+                request "configure-kubernetes-auth" {
+                  operation = "update"
+                  path = "auth/kubernetes/config"
+                  data = { kubernetes_host = "https://kubernetes.default.svc" }
+                }
+
+                # External Secrets may only read, and only the demo app's path.
+                request "reader-policy" {
+                  operation = "update"
+                  path = "sys/policies/acl/external-secrets"
+                  data = {
+                    policy = <<-EOT
+                      path "secret/data/demo/*" {
+                        capabilities = ["read"]
+                      }
+                    EOT
+                  }
+                }
+                request "reader-role" {
+                  operation = "update"
+                  path = "auth/kubernetes/role/external-secrets"
+                  data = {
+                    bound_service_account_names = ["external-secrets"]
+                    bound_service_account_namespaces = ["external-secrets"]
+                    token_policies = ["external-secrets"]
+                    token_ttl = "10m"
+                  }
+                }
+
+                # People may only write (make secret-set). They cannot read back.
+                request "writer-policy" {
+                  operation = "update"
+                  path = "sys/policies/acl/secret-writer"
+                  data = {
+                    policy = <<-EOT
+                      path "secret/data/demo/*" {
+                        capabilities = ["create", "update"]
+                      }
+                    EOT
+                  }
+                }
+                request "writer-role" {
+                  operation = "update"
+                  path = "auth/kubernetes/role/secret-writer"
+                  data = {
+                    bound_service_account_names = ["secret-writer"]
+                    bound_service_account_namespaces = ["openbao"]
+                    token_policies = ["secret-writer"]
+                    token_ttl = "5m"
+                  }
+                }
+              }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: openbao
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
