@@ -25,9 +25,9 @@ spec:
           image: ghcr.io/stefanprodan/podinfo:7.0.0
           env:
             - name: PODINFO_UI_MESSAGE
-              value: Hello from Modupe, deployed by a pull request
+              value: Deployed by Argo CD from Git
             - name: PODINFO_UI_COLOR
-              value: "#2e7d32"
+              value: "#34577c"
           ports:
             - name: http
               containerPort: 9898
