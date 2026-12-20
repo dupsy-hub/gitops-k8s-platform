@@ -30,6 +30,8 @@ memory is recommended.
 make cluster-up       # create the cluster
 make argocd-install   # install Argo CD, which then deploys everything else
 make secret-set       # put the demo app's password in the vault
+make prometheus-ui    # Prometheus on http://localhost:9090
+make grafana-on       # start Grafana, which is off by default
 make grafana-password # the Grafana password (user: admin)
 make argocd-ui        # dashboard on http://localhost:8081
 make cluster-stop     # free the memory, keep everything
@@ -52,8 +54,9 @@ argocd/root.yaml ──watches──► argocd/apps/
                                 ├─ openbao.yaml                the vault
                                 ├─ external-secrets.yaml       vault to Kubernetes
                                 ├─ secret-store.yaml           connects the two
-                                ├─ monitoring.yaml             Prometheus, Grafana
-                                ├─ monitoring-config.yaml      what to measure
+                                ├─ prometheus.yaml             collects metrics
+                                ├─ grafana.yaml                charts, off by default
+                                ├─ monitoring-config.yaml      dashboard, password
                                 └─ demo.yaml                   the demo app
 ```
 
@@ -87,10 +90,14 @@ use three copies, TLS, and a cloud key service such as AWS KMS.
 Prometheus collects metrics from the demo app and the cluster. The dashboard
 in Grafana is a file in Git
 ([`dashboard.yaml`](apps/monitoring-config/dashboard.yaml)): traffic, errors
-and response time of the demo app, and memory, CPU and restarts of the whole
+and response time of the demo app, and memory and CPU of the whole
 platform. Grafana's password is generated inside the cluster.
 
-It is cut down to fit a laptop: 6 hours of data, and no alerts.
+It is cut down to fit a laptop. The first version used the full
+kube-prometheus-stack chart, which added about 800 MB and was too much for a
+machine with 8 GB. Now Prometheus is one small pod that keeps 6 hours of data
+and only the metrics in use, and Grafana runs only when switched on. There are
+no alerts.
 
 ## Tests
 

@@ -1,5 +1,4 @@
-# Our own monitoring files: what to measure, the dashboard, and the Grafana
-# password. Separate from the chart, which must be installed first.
+# Our own monitoring files: the dashboard and the Grafana password.
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

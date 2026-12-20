@@ -33,6 +33,12 @@ healthy() {
     -o jsonpath='{.status.sync.status} {.status.health.status}')" = "Synced Healthy" ]
 }
 
+# Argo CD removes the annotation when it has compared the app with Git again.
+refreshed() {
+  [ -z "$(kubectl get application "$1" -n argocd \
+    -o jsonpath='{.metadata.annotations.argocd\.argoproj\.io/refresh}')" ]
+}
+
 mounted_password() {
   [ "$(kubectl exec -n demo deploy/demo -- cat /var/run/secrets/demo/password 2>/dev/null)" = "$1" ]
 }
@@ -61,7 +67,7 @@ for file in argocd/apps/*.yaml; do
   sed "s#targetRevision: main#targetRevision: $revision#" "$file" | kubectl apply -f -
 done
 for app in argocd cert-manager cert-manager-issuers openbao external-secrets secret-store \
-  monitoring-config monitoring; do
+  monitoring-config prometheus grafana; do
   retry 420 healthy "$app"
   echo "$app is Synced and Healthy"
 done
@@ -86,7 +92,11 @@ kubectl get secret local-ca -n cert-manager -o jsonpath='{.data.tls\.crt}' | bas
 retry 60 curl -fsS -o /dev/null --cacert "$ca" \
   --resolve demo.localhost:8443:127.0.0.1 https://demo.localhost:8443
 
-echo "==> Grafana works, and every panel of the dashboard has data"
+echo "==> Memory without Grafana"
+kubectl top pods -A --sort-by=memory
+
+echo "==> Grafana switches on, and every panel of the dashboard has data"
+make grafana-on
 grafana_password=$(kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.password}' | base64 -d)
 retry 180 both_demo_pods_up
 curl -fsS -o /dev/null --cacert "$ca" --resolve grafana.localhost:8443:127.0.0.1 \
@@ -96,8 +106,14 @@ while IFS= read -r expression; do
 done < <(kubectl get configmap platform-dashboard -n monitoring -o jsonpath='{.data.platform\.json}' |
   jq -r '.panels[].targets[].expr')
 
+echo "==> Argo CD leaves Grafana on, and it switches off again"
+kubectl annotate application grafana -n argocd argocd.argoproj.io/refresh=hard --overwrite
+retry 120 refreshed grafana
+[ "$(kubectl get deployment grafana -n monitoring -o jsonpath='{.status.readyReplicas}')" = 1 ]
+healthy grafana
+kubectl top pods -n monitoring
+make grafana-off
+retry 60 healthy grafana
+
 kubectl get applications -n argocd
-echo "==> Memory"
-kubectl top pods -A --sort-by=memory
-kubectl top nodes
 echo "==> All checks passed"
