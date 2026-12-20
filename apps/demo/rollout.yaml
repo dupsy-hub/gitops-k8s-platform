@@ -47,9 +47,7 @@ spec:
             - name: PODINFO_UI_MESSAGE
               value: Deployed by Argo CD from Git
             - name: PODINFO_UI_COLOR
-              value: "#b3261e"
-            - name: PODINFO_RANDOM_ERROR
-              value: "true"
+              value: "#34577c"
           ports:
             - name: http
               containerPort: 9898
