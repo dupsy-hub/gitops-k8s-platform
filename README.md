@@ -6,18 +6,19 @@ pull request deploys, and reverting a commit rolls back.
 
 It runs on a laptop with k3d (k3s in Docker), so it costs nothing.
 
-> Status: in progress. Argo CD manages itself and a demo app from this
-> repository.
+The platform is the project. The app on it is a ready-made demo
+([podinfo](https://github.com/stefanprodan/podinfo)).
 
-## Roadmap
+## What it does
 
-- [x] Local cluster defined in code
-- [x] Argo CD, deploying a demo app from Git
-- [x] Argo CD managing itself and every other app from Git
-- [x] HTTPS certificates with cert-manager
-- [x] Secrets kept out of Git with OpenBao and External Secrets
-- [x] Metrics and a dashboard with Prometheus and Grafana
-- [x] Gradual releases with automatic rollback (Argo Rollouts)
+- Argo CD manages itself and every other app from Git
+- HTTPS certificates with cert-manager
+- Secrets kept out of Git with OpenBao and External Secrets
+- Metrics and a dashboard with Prometheus and Grafana
+- Gradual releases with automatic rollback, using Argo Rollouts
+- Every change is tested by building the whole platform from nothing
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
 
 ## Use it
 
@@ -113,6 +114,11 @@ To see it, set `PODINFO_RANDOM_ERROR` to `"true"` in
 fail while the health checks still pass, so a normal Deployment would release it
 to everybody. Git still holds the bad version afterwards and Argo CD shows the
 app as Degraded, until the change is reverted.
+
+This was also done for real: [#12](https://github.com/dupsy-hub/gitops-k8s-platform/pull/12)
+released a broken version on purpose. Prometheus measured 17% failed requests,
+and the version was taken back 60 seconds after the check began.
+[#13](https://github.com/dupsy-hub/gitops-k8s-platform/pull/13) then put Git right.
 
 The visitors are simulated by a small pod. With 4 copies and no traffic router,
 the share of visitors is set by the number of copies, so it is approximate.
