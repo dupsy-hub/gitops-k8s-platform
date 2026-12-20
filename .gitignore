@@ -1,0 +1,12 @@
+# Cluster credentials and secrets: never commit these
+kubeconfig*
+*.kubeconfig
+*.key
+*.pem
+.env
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
