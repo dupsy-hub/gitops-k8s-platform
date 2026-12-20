@@ -1,0 +1,32 @@
+# The local cluster. Create it with: make cluster-up
+apiVersion: k3d.io/v1alpha5
+kind: Simple
+metadata:
+  name: platform
+
+# One node, to fit an 8 GB laptop. A production cluster would run three or
+# more servers, so that one can fail.
+servers: 1
+agents: 0
+
+# Pinned, so every rebuild gives the same Kubernetes version. Keep it within
+# one minor version of kubectl.
+image: rancher/k3s:v1.37.4-k3s1
+
+# 127.0.0.1 means only this machine can connect, not the local network.
+kubeAPI:
+  hostIP: 127.0.0.1
+  hostPort: "6550"
+ports:
+  - port: 127.0.0.1:8080:80
+    nodeFilters: [loadbalancer]
+  - port: 127.0.0.1:8443:443
+    nodeFilters: [loadbalancer]
+
+options:
+  k3d:
+    wait: true
+    timeout: 5m
+  kubeconfig:
+    updateDefaultKubeconfig: true
+    switchCurrentContext: true
