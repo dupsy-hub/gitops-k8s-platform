@@ -1,0 +1,29 @@
+# The certificate authority that cert-manager signs with. Separate from
+# cert-manager itself, because it can only be created once that is running.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-issuers
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dupsy-hub/gitops-k8s-platform.git
+    targetRevision: main
+    path: apps/cert-manager-issuers
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: cert-manager
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - SkipDryRunOnMissingResource=true
+    # On a new cluster, keep trying until cert-manager is ready.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m

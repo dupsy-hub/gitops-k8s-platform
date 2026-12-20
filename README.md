@@ -14,7 +14,7 @@ It runs on a laptop with k3d (k3s in Docker), so it costs nothing.
 - [x] Local cluster defined in code
 - [x] Argo CD, deploying a demo app from Git
 - [x] Argo CD managing itself and every other app from Git
-- [ ] HTTPS certificates with cert-manager
+- [x] HTTPS certificates with cert-manager
 - [ ] Secrets kept out of Git
 - [ ] Metrics and dashboards with Prometheus and Grafana
 - [ ] Gradual releases with automatic rollback (Argo Rollouts)
@@ -36,14 +36,18 @@ make cluster-delete   # remove it completely
 ```
 
 The cluster answers on `http://localhost:8080` and `https://localhost:8443`,
-from this machine only. The demo app is on `http://demo.localhost:8080`.
+from this machine only. The demo app is on `https://demo.localhost:8443`. Its
+certificate is signed by a private CA inside the cluster, so browsers show a
+warning.
 
 ## How it fits together
 
 ```text
 argocd/root.yaml ──watches──► argocd/apps/
-                                ├─ argocd.yaml   Argo CD itself
-                                └─ demo.yaml     the demo app (apps/demo)
+                                ├─ argocd.yaml                 Argo CD itself
+                                ├─ cert-manager.yaml           HTTPS certificates
+                                ├─ cert-manager-issuers.yaml   the private CA
+                                └─ demo.yaml                   the demo app
 ```
 
 To add a tool, add a file to `argocd/apps/` and merge it. To upgrade Argo CD,
