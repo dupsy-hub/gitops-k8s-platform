@@ -111,7 +111,7 @@ kubectl annotate application grafana -n argocd argocd.argoproj.io/refresh=hard -
 retry 120 refreshed grafana
 [ "$(kubectl get deployment grafana -n monitoring -o jsonpath='{.status.readyReplicas}')" = 1 ]
 healthy grafana
-kubectl top pods -n monitoring
+retry 120 kubectl top pods -n monitoring -l app.kubernetes.io/name=grafana
 make grafana-off
 retry 60 healthy grafana
 
