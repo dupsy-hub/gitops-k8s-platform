@@ -1,0 +1,20 @@
+# The only file applied by hand. It creates every app in argocd/apps, so
+# adding a tool to the platform means adding a file there and merging it.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dupsy-hub/gitops-k8s-platform.git
+    targetRevision: main
+    path: argocd/apps
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

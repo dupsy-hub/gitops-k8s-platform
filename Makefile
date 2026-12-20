@@ -7,7 +7,8 @@ ACTIONLINT ?= actionlint
 KUBECONFORM         ?= kubeconform
 KUBECONFORM_VERSION := v0.8.0
 K8S_VERSION         := 1.37.0
-ARGOCD_VERSION      := 10.20.12
+# Read from the Application, so the version is written in one place only.
+ARGOCD_VERSION      := $(shell awk '/chart: argo-cd/ {f=1} f && /targetRevision:/ {print $$2; exit}' argocd/apps/argocd.yaml)
 
 .PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete argocd-install argocd-ui
 
@@ -25,7 +26,7 @@ check: ## Run every check that CI runs, except the secret scan
 	$(KUBECONFORM) -strict -summary -kubernetes-version $(K8S_VERSION) \
 		-schema-location default \
 		-schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' \
-		apps argocd/apps
+		apps argocd/apps argocd/root.yaml
 
 cluster-up: ## Create the local cluster
 	k3d cluster create --config cluster/k3d.yaml
@@ -39,9 +40,10 @@ cluster-start: ## Start a stopped cluster
 cluster-delete: ## Delete the cluster and everything in it
 	k3d cluster delete $(CLUSTER)
 
-argocd-install: ## Install or upgrade Argo CD
+argocd-install: ## First install of Argo CD; after that it manages itself
 	helm upgrade --install argocd argo-cd --repo https://argoproj.github.io/argo-helm \
-		--version $(ARGOCD_VERSION) --namespace argocd --create-namespace -f argocd/values.yaml
+		--version $(ARGOCD_VERSION) --namespace argocd --create-namespace -f argocd/values.yaml --wait
+	kubectl apply -f argocd/root.yaml
 
 argocd-ui: ## Open the Argo CD dashboard on http://localhost:8081
 	kubectl port-forward svc/argocd-server -n argocd 8081:80
