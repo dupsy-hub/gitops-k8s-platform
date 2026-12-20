@@ -187,40 +187,6 @@ data:
               "legendFormat": "{{namespace}}"
             }
           ]
-        },
-        {
-          "id": 6,
-          "title": "Container restarts in the last hour",
-          "description": "Should be zero. More means something keeps crashing.",
-          "type": "timeseries",
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 16,
-            "w": 24,
-            "h": 8
-          },
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "min": 0
-            },
-            "overrides": []
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "datasource": {
-                "type": "prometheus",
-                "uid": "prometheus"
-              },
-              "expr": "sum by (namespace) (increase(kube_pod_container_status_restarts_total[1h]))",
-              "legendFormat": "{{namespace}}"
-            }
-          ]
         }
       ]
     }

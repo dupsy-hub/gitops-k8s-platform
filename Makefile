@@ -10,11 +10,11 @@ K8S_VERSION         := 1.37.0
 # Read from the Application, so the version is written in one place only.
 ARGOCD_VERSION      := $(shell awk '/chart: argo-cd/ {f=1} f && /targetRevision:/ {print $$2; exit}' argocd/apps/argocd.yaml)
 
-.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set grafana-password
+.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set prometheus-ui grafana-on grafana-off grafana-password
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
-		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
 
 init: ## Install the git hooks and kubeconform (needs Go)
 	pre-commit install
@@ -56,6 +56,16 @@ argocd-ui: ## Open the Argo CD dashboard on http://localhost:8081
 
 secret-set: ## Put the demo app's password in the vault (asks for it)
 	@scripts/secret-set.sh demo/app password
+
+prometheus-ui: ## Open Prometheus on http://localhost:9090
+	kubectl port-forward svc/prometheus -n monitoring 9090:80
+
+grafana-on: ## Start Grafana (needs about 250 MB of memory)
+	kubectl scale deployment grafana -n monitoring --replicas=1
+	kubectl rollout status deployment grafana -n monitoring --timeout=10m
+
+grafana-off: ## Stop Grafana to free its memory
+	kubectl scale deployment grafana -n monitoring --replicas=0
 
 grafana-password: ## Show the Grafana password (user: admin)
 	@kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.password}' | base64 -d; echo

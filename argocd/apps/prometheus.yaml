@@ -1,0 +1,87 @@
+# Collects metrics. Cut down to fit a laptop: one pod, a few hours of data, and
+# only the numbers the dashboard and the releases use.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: prometheus
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: prometheus
+    targetRevision: 31.3.1
+    helm:
+      valuesObject:
+        alertmanager:
+          enabled: false
+        kube-state-metrics:
+          enabled: false
+        prometheus-node-exporter:
+          enabled: false
+        prometheus-pushgateway:
+          enabled: false
+        server:
+          fullnameOverride: prometheus
+          retention: 6h
+          persistentVolume:
+            enabled: false # a few hours of data are not worth a disk
+          global:
+            scrape_interval: 30s
+          resources:
+            requests:
+              cpu: 20m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+        scrapeConfigs:
+          prometheus:
+            enabled: false
+          kubernetes-api-servers:
+            enabled: false
+          kubernetes-nodes:
+            enabled: false
+          kubernetes-service-endpoints:
+            enabled: false
+          kubernetes-service-endpoints-slow:
+            enabled: false
+          prometheus-pushgateway:
+            enabled: false
+          kubernetes-services:
+            enabled: false
+          kubernetes-pods:
+            enabled: false
+          kubernetes-pods-slow:
+            enabled: false
+          # Memory and CPU of every container. Keeps 2 metrics out of hundreds.
+          kubernetes-nodes-cadvisor:
+            scrape_interval: 60s
+            metric_relabel_configs:
+              - source_labels: [__name__]
+                regex: container_memory_working_set_bytes|container_cpu_usage_seconds_total
+                action: keep
+          # The demo app's own metrics page.
+          demo:
+            enabled: true
+            scrape_interval: 15s
+            kubernetes_sd_configs:
+              - role: pod
+                namespaces:
+                  names: [demo]
+            relabel_configs:
+              - source_labels: [__meta_kubernetes_pod_label_app, __meta_kubernetes_pod_container_port_name]
+                regex: demo;http
+                action: keep
+              - source_labels: [__meta_kubernetes_namespace]
+                target_label: namespace
+              - source_labels: [__meta_kubernetes_pod_name]
+                target_label: pod
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
