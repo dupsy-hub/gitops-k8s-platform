@@ -1,0 +1,21 @@
+# Tells Argo CD: keep the "demo" namespace matching apps/demo on main.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: demo
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dupsy-hub/gitops-k8s-platform.git
+    targetRevision: main
+    path: apps/demo
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: demo
+  syncPolicy:
+    automated:
+      prune: true # deleted from Git: delete it from the cluster
+      selfHeal: true # changed by hand: change it back
+    syncOptions:
+      - CreateNamespace=true

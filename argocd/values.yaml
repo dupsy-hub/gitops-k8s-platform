@@ -1,0 +1,11 @@
+# Parts this platform does not need, turned off to save memory.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+
+configs:
+  params:
+    # Plain HTTP inside the cluster. Only reachable through port-forward on
+    # this machine until cert-manager adds HTTPS.
+    server.insecure: true
