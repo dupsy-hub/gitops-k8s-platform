@@ -86,7 +86,9 @@ spec:
               cpu: 10m
               memory: 96Mi
             limits:
-              memory: 256Mi
+              memory: 400Mi # it used 242Mi in the platform test
+          env:
+            GOMEMLIMIT: 300MiB # free memory early, well before the limit
           testFramework:
             enabled: false
           defaultDashboardsEnabled: false
