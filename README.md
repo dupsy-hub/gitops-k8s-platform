@@ -16,7 +16,7 @@ It runs on a laptop with k3d (k3s in Docker), so it costs nothing.
 - [x] Argo CD managing itself and every other app from Git
 - [x] HTTPS certificates with cert-manager
 - [x] Secrets kept out of Git with OpenBao and External Secrets
-- [ ] Metrics and dashboards with Prometheus and Grafana
+- [x] Metrics and a dashboard with Prometheus and Grafana
 - [ ] Gradual releases with automatic rollback (Argo Rollouts)
 
 ## Use it
@@ -30,6 +30,7 @@ memory is recommended.
 make cluster-up       # create the cluster
 make argocd-install   # install Argo CD, which then deploys everything else
 make secret-set       # put the demo app's password in the vault
+make grafana-password # the Grafana password (user: admin)
 make argocd-ui        # dashboard on http://localhost:8081
 make cluster-stop     # free the memory, keep everything
 make cluster-start    # carry on
@@ -37,9 +38,9 @@ make cluster-delete   # remove it completely
 ```
 
 The cluster answers on `http://localhost:8080` and `https://localhost:8443`,
-from this machine only. The demo app is on `https://demo.localhost:8443`. Its
-certificate is signed by a private CA inside the cluster, so browsers show a
-warning.
+from this machine only. The demo app is on `https://demo.localhost:8443` and
+Grafana on `https://grafana.localhost:8443`. Their certificates are signed by a
+private CA inside the cluster, so browsers show a warning.
 
 ## How it fits together
 
@@ -51,6 +52,8 @@ argocd/root.yaml ──watches──► argocd/apps/
                                 ├─ openbao.yaml                the vault
                                 ├─ external-secrets.yaml       vault to Kubernetes
                                 ├─ secret-store.yaml           connects the two
+                                ├─ monitoring.yaml             Prometheus, Grafana
+                                ├─ monitoring-config.yaml      what to measure
                                 └─ demo.yaml                   the demo app
 ```
 
@@ -79,12 +82,22 @@ Known limits, acceptable on a laptop: the vault has one copy, uses plain HTTP
 inside the cluster, and its unlock key is a Kubernetes Secret. In production,
 use three copies, TLS, and a cloud key service such as AWS KMS.
 
+## Monitoring
+
+Prometheus collects metrics from the demo app and the cluster. The dashboard
+in Grafana is a file in Git
+([`dashboard.yaml`](apps/monitoring-config/dashboard.yaml)): traffic, errors
+and response time of the demo app, and memory, CPU and restarts of the whole
+platform. Grafana's password is generated inside the cluster.
+
+It is cut down to fit a laptop: 6 hours of data, and no alerts.
+
 ## Tests
 
 Every pull request that changes the platform builds all of it on a temporary
 cluster in GitHub Actions ([`e2e.yml`](.github/workflows/e2e.yml)). The test
-sets a password, restarts the vault, changes the password, and opens the demo
-app over HTTPS.
+sets a password, restarts the vault, changes the password, opens the demo app
+over HTTPS, and checks that every dashboard panel has data.
 
 ## Repository layout
 

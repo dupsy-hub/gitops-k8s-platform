@@ -10,7 +10,7 @@ K8S_VERSION         := 1.37.0
 # Read from the Application, so the version is written in one place only.
 ARGOCD_VERSION      := $(shell awk '/chart: argo-cd/ {f=1} f && /targetRevision:/ {print $$2; exit}' argocd/apps/argocd.yaml)
 
-.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set
+.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set grafana-password
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -56,3 +56,6 @@ argocd-ui: ## Open the Argo CD dashboard on http://localhost:8081
 
 secret-set: ## Put the demo app's password in the vault (asks for it)
 	@scripts/secret-set.sh demo/app password
+
+grafana-password: ## Show the Grafana password (user: admin)
+	@kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.password}' | base64 -d; echo

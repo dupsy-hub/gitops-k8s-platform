@@ -1,0 +1,147 @@
+# Prometheus (collects metrics) and Grafana (shows them). Cut down to fit a
+# laptop: no Alertmanager, no node exporter, a few hours of data.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 96.9.1
+    helm:
+      valuesObject:
+        alertmanager:
+          enabled: false
+        nodeExporter:
+          enabled: false
+        defaultRules:
+          create: false
+        # k3s runs these inside one process, so they have no metrics of their
+        # own. The API server has some, but far too many for a laptop.
+        kubeApiServer:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        coreDns:
+          enabled: false
+
+        prometheusOperator:
+          admissionWebhooks:
+            enabled: false
+          tls:
+            enabled: false
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+
+        kube-state-metrics:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+
+        prometheus:
+          prometheusSpec:
+            retention: 6h
+            retentionSize: 1GB
+            # Use every monitor in the cluster, not only this chart's own.
+            podMonitorSelectorNilUsesHelmValues: false
+            serviceMonitorSelectorNilUsesHelmValues: false
+            resources:
+              requests:
+                cpu: 50m
+                memory: 200Mi
+              limits:
+                memory: 600Mi
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 2Gi
+
+        grafana:
+          # Made inside the cluster by apps/monitoring-config.
+          admin:
+            existingSecret: grafana-admin
+            userKey: username
+            passwordKey: password
+          resources:
+            requests:
+              cpu: 10m
+              memory: 96Mi
+            limits:
+              memory: 400Mi # it used 242Mi in the platform test
+          env:
+            GOMEMLIMIT: 300MiB # free memory early, well before the limit
+          testFramework:
+            enabled: false
+          defaultDashboardsEnabled: false
+          # Without these helper containers, the data source and dashboards
+          # are mounted as plain files instead.
+          sidecar:
+            dashboards:
+              enabled: false
+            datasources:
+              enabled: false
+          datasources:
+            datasources.yaml:
+              apiVersion: 1
+              datasources:
+                - name: Prometheus
+                  uid: prometheus
+                  type: prometheus
+                  url: http://prometheus-operated.monitoring.svc:9090
+                  isDefault: true
+                  jsonData:
+                    timeInterval: 30s
+          dashboardProviders:
+            dashboardproviders.yaml:
+              apiVersion: 1
+              providers:
+                - name: platform
+                  type: file
+                  options:
+                    path: /var/lib/grafana/dashboards/platform
+          dashboardsConfigMaps:
+            platform: platform-dashboard
+          grafana.ini:
+            server:
+              root_url: https://grafana.localhost:8443
+            analytics:
+              reporting_enabled: false
+              check_for_updates: false
+          ingress:
+            enabled: true
+            ingressClassName: traefik
+            annotations:
+              cert-manager.io/cluster-issuer: local-ca
+            hosts: [grafana.localhost]
+            tls:
+              - hosts: [grafana.localhost]
+                secretName: grafana-tls
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true # its CRDs are too big for a normal apply
