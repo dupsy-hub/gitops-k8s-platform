@@ -1,0 +1,42 @@
+# Pretend visitors: opens the demo app twice a second, so that a new version
+# can be judged. A real app has real visitors instead.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: visitors
+  labels:
+    app: visitors
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: visitors
+  template:
+    metadata:
+      labels:
+        app: visitors
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 1
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 100
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: visitors
+          image: ghcr.io/stefanprodan/podinfo:7.0.0 # already here, and has curl
+          command: [sh, -c]
+          args:
+            - while true; do curl -s -m 5 -o /dev/null http://demo; sleep 0.5; done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]

@@ -40,7 +40,7 @@ refreshed() {
 }
 
 mounted_password() {
-  [ "$(kubectl exec -n demo deploy/demo -- cat /var/run/secrets/demo/password 2>/dev/null)" = "$1" ]
+  [ "$(kubectl exec -n demo svc/demo -- cat /var/run/secrets/demo/password 2>/dev/null)" = "$1" ]
 }
 
 echo "==> Vault key and Argo CD"
@@ -58,8 +58,26 @@ has_data() {
   [ -n "$(query "$1" 2>/dev/null)" ]
 }
 
-both_demo_pods_up() {
-  [ "$(query 'count(up{namespace="demo"} == 1)' 2>/dev/null)" = 2 ]
+all_demo_pods_up() {
+  [ "$(query 'count(up{namespace="demo"} == 1)' 2>/dev/null)" = 4 ]
+}
+
+rollout_field() {
+  kubectl get rollout demo -n demo -o jsonpath="{.status.$1}"
+}
+
+rollout_is() {
+  [ "$(rollout_field phase)" = "$1" ]
+}
+
+# Only pods of this version are left.
+only_version() {
+  [ "$(kubectl get pods -n demo -l app=demo \
+    -o jsonpath='{range .items[*]}{.metadata.labels.rollouts-pod-template-hash}{"\n"}{end}' | sort -u)" = "$1" ]
+}
+
+released_after() {
+  rollout_is Healthy && [ "$(rollout_field stableRS)" != "$1" ]
 }
 
 echo "==> Every app, from revision $revision"
@@ -67,7 +85,7 @@ for file in argocd/apps/*.yaml; do
   sed "s#targetRevision: main#targetRevision: $revision#" "$file" | kubectl apply -f -
 done
 for app in argocd cert-manager cert-manager-issuers openbao external-secrets secret-store \
-  monitoring-config prometheus grafana; do
+  monitoring-config prometheus grafana argo-rollouts; do
   retry 420 healthy "$app"
   echo "$app is Synced and Healthy"
 done
@@ -98,7 +116,7 @@ kubectl top pods -A --sort-by=memory
 echo "==> Grafana switches on, and every panel of the dashboard has data"
 make grafana-on
 grafana_password=$(kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.password}' | base64 -d)
-retry 180 both_demo_pods_up
+retry 180 all_demo_pods_up
 curl -fsS -o /dev/null --cacert "$ca" --resolve grafana.localhost:8443:127.0.0.1 \
   -u "admin:$grafana_password" https://grafana.localhost:8443/api/dashboards/uid/platform
 while IFS= read -r expression; do
@@ -114,6 +132,31 @@ healthy grafana
 retry 120 kubectl top pods -n monitoring -l app.kubernetes.io/name=grafana
 make grafana-off
 retry 60 healthy grafana
+
+echo "==> A version that gives visitors errors is taken back by itself"
+# Stands in for a merged pull request, so Argo CD must not undo it.
+kubectl patch application demo -n argocd --type merge \
+  -p '{"spec":{"syncPolicy":{"automated":{"selfHeal":false}}}}'
+stable=$(rollout_field stableRS)
+kubectl patch rollout demo -n demo --type json -p '[{"op": "add",
+  "path": "/spec/template/spec/containers/0/env/-",
+  "value": {"name": "PODINFO_RANDOM_ERROR", "value": "true"}}]'
+retry 300 rollout_is Degraded
+[ "$(rollout_field abort)" = true ]
+[ "$(rollout_field stableRS)" = "$stable" ]
+kubectl get analysisrun -n demo \
+  -o jsonpath='{range .items[*]}{.status.phase}{": "}{.status.message}{"\n"}{end}'
+retry 60 only_version "$stable"
+for _ in {1..30}; do
+  curl -fsS -o /dev/null --cacert "$ca" --resolve demo.localhost:8443:127.0.0.1 https://demo.localhost:8443
+done
+
+echo "==> A good version reaches everybody"
+kubectl patch rollout demo -n demo --type json -p '[
+  {"op": "remove", "path": "/spec/template/spec/containers/0/env/2"},
+  {"op": "replace", "path": "/spec/template/spec/containers/0/env/1/value", "value": "#2e7d32"}]'
+retry 400 released_after "$stable"
+kubectl get rollout,analysisrun -n demo
 
 kubectl get applications -n argocd
 echo "==> All checks passed"

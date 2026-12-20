@@ -20,7 +20,7 @@ spec:
     syncOptions:
       - CreateNamespace=true
       - SkipDryRunOnMissingResource=true
-    # On a new cluster, keep trying until External Secrets is ready.
+    # On a new cluster, keep trying until the tools it needs are ready.
     retry:
       limit: 10
       backoff:

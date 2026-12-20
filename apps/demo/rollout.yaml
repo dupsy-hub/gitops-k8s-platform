@@ -1,11 +1,31 @@
-apiVersion: apps/v1
-kind: Deployment
+# Like a Deployment, but a new version goes to a few visitors first. If they get
+# errors, everybody goes back to the old version by itself.
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   name: demo
   labels:
     app: demo
 spec:
-  replicas: 2
+  replicas: 4
+  revisionHistoryLimit: 2
+  # A version that does not even start is taken back too.
+  progressDeadlineSeconds: 300
+  progressDeadlineAbort: true
+  strategy:
+    canary:
+      steps:
+        - setWeight: 25 # 1 copy of 4
+        - analysis:
+            templates:
+              - templateName: visitor-errors
+            args:
+              - name: version
+                valueFrom:
+                  podTemplateHashValue: Latest
+        - setWeight: 50
+        - pause:
+            duration: 30s
   selector:
     matchLabels:
       app: demo
