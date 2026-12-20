@@ -1,0 +1,29 @@
+# Argo CD manages itself: the chart comes from the Argo project, the settings
+# from argocd/values.yaml. To upgrade, change targetRevision in a pull request.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  project: default
+  sources:
+    - repoURL: https://argoproj.github.io/argo-helm
+      chart: argo-cd
+      targetRevision: 10.20.12
+      helm:
+        releaseName: argocd
+        valueFiles:
+          - $values/argocd/values.yaml
+    - repoURL: https://github.com/dupsy-hub/gitops-k8s-platform.git
+      targetRevision: main
+      ref: values
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      prune: false # never let Argo CD delete parts of itself
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true # its CRDs are too big for a normal apply
