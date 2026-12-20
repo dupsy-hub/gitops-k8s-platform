@@ -17,7 +17,7 @@ It runs on a laptop with k3d (k3s in Docker), so it costs nothing.
 - [x] HTTPS certificates with cert-manager
 - [x] Secrets kept out of Git with OpenBao and External Secrets
 - [x] Metrics and a dashboard with Prometheus and Grafana
-- [ ] Gradual releases with automatic rollback (Argo Rollouts)
+- [x] Gradual releases with automatic rollback (Argo Rollouts)
 
 ## Use it
 
@@ -30,6 +30,7 @@ memory is recommended.
 make cluster-up       # create the cluster
 make argocd-install   # install Argo CD, which then deploys everything else
 make secret-set       # put the demo app's password in the vault
+make release-watch    # watch a release of the demo app
 make prometheus-ui    # Prometheus on http://localhost:9090
 make grafana-on       # start Grafana, which is off by default
 make grafana-password # the Grafana password (user: admin)
@@ -56,6 +57,7 @@ argocd/root.yaml ──watches──► argocd/apps/
                                 ├─ secret-store.yaml           connects the two
                                 ├─ prometheus.yaml             collects metrics
                                 ├─ grafana.yaml                charts, off by default
+                                ├─ argo-rollouts.yaml          gradual releases
                                 ├─ monitoring-config.yaml      dashboard, password
                                 └─ demo.yaml                   the demo app
 ```
@@ -99,12 +101,29 @@ machine with 8 GB. Now Prometheus is one small pod that keeps 6 hours of data
 and only the metrics in use, and Grafana runs only when switched on. There are
 no alerts.
 
+## Releases
+
+A new version of the demo app first gets 1 copy of 4, so about a quarter of the
+visitors. Argo Rollouts then asks Prometheus 3 times how many of their requests
+failed. Below 5% the release goes on to everybody. Otherwise all visitors go
+back to the old version, without anybody doing anything.
+
+To see it, set `PODINFO_RANDOM_ERROR` to `"true"` in
+[`rollout.yaml`](apps/demo/rollout.yaml). About a third of the requests then
+fail while the health checks still pass, so a normal Deployment would release it
+to everybody. Git still holds the bad version afterwards and Argo CD shows the
+app as Degraded, until the change is reverted.
+
+The visitors are simulated by a small pod. With 4 copies and no traffic router,
+the share of visitors is set by the number of copies, so it is approximate.
+
 ## Tests
 
 Every pull request that changes the platform builds all of it on a temporary
 cluster in GitHub Actions ([`e2e.yml`](.github/workflows/e2e.yml)). The test
 sets a password, restarts the vault, changes the password, opens the demo app
-over HTTPS, and checks that every dashboard panel has data.
+over HTTPS, checks that every dashboard panel has data, and releases a bad and a
+good version of the demo app.
 
 ## Repository layout
 

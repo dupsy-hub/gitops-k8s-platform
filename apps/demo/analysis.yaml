@@ -1,0 +1,33 @@
+# The question asked about every new version: do its visitors get errors?
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: visitor-errors
+spec:
+  args:
+    - name: version
+  metrics:
+    - name: visitor-errors
+      initialDelay: 60s # let some visitors try it first
+      interval: 20s
+      count: 3
+      # Fewer than 5 in 100 requests may fail. No visitors means no proof, so
+      # that counts as a failure too.
+      successCondition: len(result) > 0 && result[0] < 0.05
+      provider:
+        prometheus:
+          address: http://prometheus.monitoring.svc
+          # Health checks are left out: they can pass while visitors get errors.
+          query: |
+            (
+              sum(http_request_duration_seconds_count{
+                namespace="demo", version="{{args.version}}",
+                path!~"healthz|readyz|metrics", status!~"2.."
+              })
+              or vector(0)
+            )
+            /
+            sum(http_request_duration_seconds_count{
+              namespace="demo", version="{{args.version}}",
+              path!~"healthz|readyz|metrics"
+            })

@@ -10,7 +10,7 @@ K8S_VERSION         := 1.37.0
 # Read from the Application, so the version is written in one place only.
 ARGOCD_VERSION      := $(shell awk '/chart: argo-cd/ {f=1} f && /targetRevision:/ {print $$2; exit}' argocd/apps/argocd.yaml)
 
-.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set prometheus-ui grafana-on grafana-off grafana-password
+.PHONY: help init check cluster-up cluster-stop cluster-start cluster-delete vault-key argocd-helm argocd-install argocd-ui secret-set prometheus-ui grafana-on grafana-off grafana-password release-watch
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -69,3 +69,6 @@ grafana-off: ## Stop Grafana to free its memory
 
 grafana-password: ## Show the Grafana password (user: admin)
 	@kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.password}' | base64 -d; echo
+
+release-watch: ## Watch a release of the demo app (Ctrl+C to stop)
+	watch -n 2 'kubectl get rollout,analysisrun,pods -n demo'

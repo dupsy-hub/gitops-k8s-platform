@@ -76,6 +76,9 @@ spec:
                 target_label: namespace
               - source_labels: [__meta_kubernetes_pod_name]
                 target_label: pod
+              # Tells the old and the new version apart during a release.
+              - source_labels: [__meta_kubernetes_pod_label_rollouts_pod_template_hash]
+                target_label: version
   destination:
     server: https://kubernetes.default.svc
     namespace: monitoring
