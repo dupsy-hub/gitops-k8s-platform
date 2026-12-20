@@ -1,0 +1,15 @@
+# Tells Prometheus to read the demo app's metrics page.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: demo
+spec:
+  namespaceSelector:
+    matchNames: [demo]
+  selector:
+    matchLabels:
+      app: demo
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
+      interval: 15s

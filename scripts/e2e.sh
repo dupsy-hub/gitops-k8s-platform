@@ -40,11 +40,28 @@ mounted_password() {
 echo "==> Vault key and Argo CD"
 make vault-key argocd-helm
 
+# Asks Prometheus a question through Grafana, over HTTPS. Prints the values.
+query() {
+  curl -fsS --cacert "$ca" --resolve grafana.localhost:8443:127.0.0.1 \
+    -u "admin:$grafana_password" --get --data-urlencode "query=$1" \
+    https://grafana.localhost:8443/api/datasources/proxy/uid/prometheus/api/v1/query |
+    jq -r '.data.result[].value[1]'
+}
+
+has_data() {
+  [ -n "$(query "$1" 2>/dev/null)" ]
+}
+
+both_demo_pods_up() {
+  [ "$(query 'count(up{namespace="demo"} == 1)' 2>/dev/null)" = 2 ]
+}
+
 echo "==> Every app, from revision $revision"
 for file in argocd/apps/*.yaml; do
   sed "s#targetRevision: main#targetRevision: $revision#" "$file" | kubectl apply -f -
 done
-for app in argocd cert-manager cert-manager-issuers openbao external-secrets secret-store; do
+for app in argocd cert-manager cert-manager-issuers openbao external-secrets secret-store \
+  monitoring-config monitoring; do
   retry 420 healthy "$app"
   echo "$app is Synced and Healthy"
 done
@@ -69,6 +86,18 @@ kubectl get secret local-ca -n cert-manager -o jsonpath='{.data.tls\.crt}' | bas
 retry 60 curl -fsS -o /dev/null --cacert "$ca" \
   --resolve demo.localhost:8443:127.0.0.1 https://demo.localhost:8443
 
+echo "==> Grafana works, and every panel of the dashboard has data"
+grafana_password=$(kubectl get secret grafana-admin -n monitoring -o jsonpath='{.data.password}' | base64 -d)
+retry 180 both_demo_pods_up
+curl -fsS -o /dev/null --cacert "$ca" --resolve grafana.localhost:8443:127.0.0.1 \
+  -u "admin:$grafana_password" https://grafana.localhost:8443/api/dashboards/uid/platform
+while IFS= read -r expression; do
+  retry 120 has_data "$expression"
+done < <(kubectl get configmap platform-dashboard -n monitoring -o jsonpath='{.data.platform\.json}' |
+  jq -r '.panels[].targets[].expr')
+
 kubectl get applications -n argocd
-kubectl top pods -A --sort-by=memory | head -15 || true
+echo "==> Memory"
+kubectl top pods -A --sort-by=memory
+kubectl top nodes
 echo "==> All checks passed"

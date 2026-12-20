@@ -1,0 +1,30 @@
+# Our own monitoring files: what to measure, the dashboard, and the Grafana
+# password. Separate from the chart, which must be installed first.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: monitoring-config
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/dupsy-hub/gitops-k8s-platform.git
+    targetRevision: main
+    path: apps/monitoring-config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - SkipDryRunOnMissingResource=true
+    # On a new cluster, keep trying until the tools are ready.
+    retry:
+      limit: 10
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 2m
