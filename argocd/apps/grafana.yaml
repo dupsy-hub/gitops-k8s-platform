@@ -27,11 +27,13 @@ spec:
         resources:
           requests:
             cpu: 10m
-            memory: 96Mi
+            memory: 256Mi
           limits:
-            memory: 400Mi
+            # Its data takes about 250 MB, and the program itself needs room
+            # too. At 400Mi it kept rereading itself from disk and never started.
+            memory: 768Mi
         env:
-          GOMEMLIMIT: 300MiB # free memory early, well before the limit
+          GOMEMLIMIT: 400MiB # free memory early, well before the limit
         # A busy laptop can need minutes to start it. Do not restart it early.
         startupProbe:
           httpGet:

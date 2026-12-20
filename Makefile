@@ -60,7 +60,7 @@ secret-set: ## Put the demo app's password in the vault (asks for it)
 prometheus-ui: ## Open Prometheus on http://localhost:9090
 	kubectl port-forward svc/prometheus -n monitoring 9090:80
 
-grafana-on: ## Start Grafana (needs about 250 MB of memory)
+grafana-on: ## Start Grafana (needs about 500 MB of memory)
 	kubectl scale deployment grafana -n monitoring --replicas=1
 	kubectl rollout status deployment grafana -n monitoring --timeout=10m
 
