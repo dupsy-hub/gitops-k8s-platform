@@ -1,10 +1,16 @@
-# http://demo.localhost:8080 on this machine
+# https://demo.localhost:8443 on this machine
 apiVersion: networking.k8s.io/v1
 kind: Ingress
 metadata:
   name: demo
+  annotations:
+    # cert-manager sees this, creates the certificate and renews it.
+    cert-manager.io/cluster-issuer: local-ca
 spec:
   ingressClassName: traefik
+  tls:
+    - hosts: [demo.localhost]
+      secretName: demo-tls
   rules:
     - host: demo.localhost
       http:
